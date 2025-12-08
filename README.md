@@ -3,7 +3,7 @@
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
 
 
-A tiny library to build a **Windows‑style title bar** in Compose Desktop while keeping **native window behaviors** (Snap, minimize, maximize, close). Provides a clean DSL: `window {}`, `titleBar {}`, and `content {}`.
+A tiny library to build a **Windows-style title bar** in Compose Desktop while keeping **native window behaviors** (Snap, minimize, maximize, close). Seamlessly integrates with standard `Window {}` from Compose Desktop.
 
 > JVM 21 · Compose Multiplatform · Windows 10/11
 
@@ -17,7 +17,7 @@ A tiny library to build a **Windows‑style title bar** in Compose Desktop while
 
 ```kotlin
 dependencies {
-    implementation("fr.vyxs.compose.windows:compose-windows-core:0.1.0")
+    implementation("fr.vyxs.compose.windows:compose-windows-core:0.3.0")
 }
 ```
 
@@ -31,34 +31,68 @@ Requires:
 
 ## Quick start
 
+Integrate directly with standard Compose Desktop `Window`:
+
 ```kotlin
-fun main() = WindowsApp {
-    window {
-        title("Windows App")
-        size(900, 600)
-        minSize(400, 400)
-        resizable(true)
-        cornerRadius(2.dp)
-        titleBarColor(Color(0x202020))
-        titleBarHeight(40.dp)
-    }
-
-    titleBar {
-        end {
-            Row(Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-                Minimize { Icon(FeatherIcons.Minus, null, tint = Color(0xFFE6E6E6)) }
-                Maximize { Icon(FeatherIcons.Square, null, tint = Color(0xFFE6E6E6)) }
-                Close { Icon(FeatherIcons.X, null, tint = Color(0xFFFFEEEE)) }
+fun main() = application {
+    Window(onCloseRequest = ::exitApplication) {
+        WindowsDecorations(
+            config = {
+                title("My App")
+                size(960, 640)
+                cornerRadius(6.dp)
+                titleBarColor(Color(0xFF202020))
+                titleBarHeight(40.dp)
+            },
+            titleBar = {
+                start {
+                    Row(Modifier.fillMaxHeight().padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Apps, null, tint = Color.White)
+                        Spacer(Modifier.width(8.dp))
+                        Text("My App", color = Color.White)
+                    }
+                }
+                end {
+                    MinimizeButton { Icon(Icons.Default.Minimize, null, tint = Color.White) }
+                    MaximizeButton { Icon(Icons.Default.CropSquare, null, tint = Color.White) }
+                    CloseButton { Icon(Icons.Default.Close, null, tint = Color(0xFFFFEEEE)) }
+                }
             }
+        ) {
+            // Your app content
+            AppContent()
         }
     }
+}
+```
 
-    content {
-        MaterialTheme {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Hello World", color = Color.Black)
-            }
-        }
+---
+
+## Window control via `LocalWindowsAppController`
+
+Control the window from anywhere in your app using `CompositionLocal`:
+
+```kotlin
+@Composable
+fun MyScreen() {
+    val controller = LocalWindowsAppController.current
+
+    Button(onClick = { controller?.close() }) {
+        Text("Exit App")
+    }
+
+    Button(onClick = { controller?.minimize() }) {
+        Text("Minimize")
+    }
+
+    Button(onClick = { controller?.toggleMaximize() }) {
+        Text("Toggle Maximize")
+    }
+
+    // Check if window is closing (for cleanup, animations, etc.)
+    if (controller?.isClosing == true) {
+        Text("Closing...")
     }
 }
 ```
@@ -67,55 +101,89 @@ fun main() = WindowsApp {
 
 ## API overview
 
+### Main entry point
+
 ```kotlin
-WindowsApp { /* WindowsAppScope */ }
-
-class WindowsAppScope {
-  fun window(block: WindowConfig.() -> Unit)
-  fun titleBar(block: TitleBarConfig.() -> Unit)
-  fun content(block: @Composable () -> Unit)
-}
-
-class WindowConfig {
-  var title: String
-  var width: Int; var height: Int
-  var minWidth: Int?; var minHeight: Int?
-  var resizable: Boolean
-  var cornerRadius: Int
-  var titleBarColor: Int
-  var titleBarHeight: Int
-  fun title(value: String)
-  fun size(w: Int, h: Int)
-  fun size(w: Dp, h: Dp)
-  fun minSize(w: Int, h: Int)
-  fun minSize(w: Dp, h: Dp)
-  fun minWidth(px: Int); fun minHeight(px: Int)
-  fun resizable(isResizable: Boolean)
-  fun cornerRadius(radius: Dp)
-  fun titleBarColor(color: Color)
-  fun titleBarHeight(height: Dp)
-}
-
-class TitleBarConfig {
-  fun start(block: @Composable TitleBarScope.() -> Unit)
-  fun center(block: @Composable TitleBarScope.() -> Unit)
-  fun end(block: @Composable TitleBarScope.() -> Unit)
-}
-
-class TitleBarScope(val titleBarColor: Color, val actions: WindowActions)
-class WindowActions(val minimize: () -> Unit, val toggleMaximize: () -> Unit, val close: () -> Unit)
+@Composable
+fun FrameWindowScope.WindowsDecorations(
+    config: WindowsDecorationsConfig.() -> Unit = {},
+    titleBar: TitleBarScope.() -> Unit = {},
+    content: @Composable () -> Unit
+)
 ```
 
-Utility composables for the title bar:
+### Configuration
 
-* `TitleBarScope.Minimize(...)`
-* `TitleBarScope.Maximize(...)`
-* `TitleBarScope.Close(...)`
-* `TitleBarButton(...)` (generic)
+```kotlin
+class WindowsDecorationsConfig {
+    var title: String
+    var width: Int; var height: Int
+    var minWidth: Int?; var minHeight: Int?
+    var resizable: Boolean
+    var cornerRadius: Dp
+    var titleBarColor: Color
+    var titleBarHeight: Dp
 
-Color helpers:
+    // DSL helpers
+    fun title(value: String)
+    fun size(w: Int, h: Int)
+    fun size(w: Dp, h: Dp)
+    fun minSize(w: Int, h: Int)
+    fun minSize(w: Dp, h: Dp)
+    fun resizable(value: Boolean)
+    fun cornerRadius(radius: Dp)
+    fun titleBarColor(color: Color)
+    fun titleBarHeight(height: Dp)
+}
+```
 
-* `Color.darker(factor)` · `Color.lighter(factor)` · `Color.tintRed()` · `Color.grayscale()`
+### Title bar slots
+
+```kotlin
+class TitleBarScope {
+    val titleBarColor: Color      // For custom button colors
+    val actions: WindowActions    // Direct access to window actions
+
+    fun start(content: @Composable () -> Unit)   // Left slot
+    fun center(content: @Composable () -> Unit)  // Center slot
+    fun end(content: @Composable () -> Unit)     // Right slot
+}
+```
+
+### Window controller
+
+```kotlin
+class WindowsAppController {
+    fun close()            // Close the window
+    fun minimize()         // Minimize the window
+    fun toggleMaximize()   // Toggle maximize/restore
+    val isClosing: Boolean // True when window is closing
+}
+
+// Access from any composable
+val LocalWindowsAppController: ProvidableCompositionLocal<WindowsAppController?>
+```
+
+### Title bar buttons
+
+```kotlin
+@Composable fun MinimizeButton(content: @Composable () -> Unit)
+@Composable fun MaximizeButton(content: @Composable () -> Unit)
+@Composable fun CloseButton(content: @Composable () -> Unit)
+@Composable fun TitleBarButton(onClick: () -> Unit, content: @Composable () -> Unit)
+
+// For custom button colors
+val LocalTitleBarColor: ProvidableCompositionLocal<Color>
+```
+
+### Color helpers
+
+```kotlin
+Color.darker(factor: Float)     // Blend toward black
+Color.lighter(factor: Float)    // Blend toward white
+Color.tintRed(intensity: Float) // Soft red tint (for close button hover)
+Color.grayscale(): Float        // Luminance value
+```
 
 ---
 
@@ -124,12 +192,64 @@ Color helpers:
 * Designed and tested on **Windows** (Snap support requires native window decorations via FlatLaf).
 * Uses **FlatLaf** to enable custom window decorations while preserving OS behaviors.
 * Works with Compose Desktop; Linux/macOS are not primary targets.
-* ⚠️ Important: when you place composables inside `start {}`, `center {}`, or `end {}`, that area of the title bar **cannot be used to drag the window**. Currently only the empty space of the title bar is draggable.
+* When you place composables inside `start {}`, `center {}`, or `end {}`, that area of the title bar **cannot be used to drag the window**. Only empty space is draggable.
 
 ### Future improvements
 
 * Allowing drag even when elements like `center { Text("title") }` are present.
-* Making the **entire window directly composable**, removing some Swing glue code.
+* `Modifier.windowsDraggableTitleBar()` for custom drag areas.
+
+---
+
+## Migration from 0.2.x
+
+The API has been completely redesigned for native Compose Desktop integration:
+
+### Before (0.2.x)
+
+```kotlin
+fun main() = WindowsApp({ title("App"); size(900, 600) }) {
+    titleBar {
+        end {
+            Minimize { Icon(...) }
+            Maximize { Icon(...) }
+            Close { Icon(...) }
+        }
+    }
+    content {
+        AppUI()
+    }
+}
+```
+
+### After (0.3.0+)
+
+```kotlin
+fun main() = application {
+    Window(onCloseRequest = ::exitApplication) {
+        WindowsDecorations(
+            config = { title("App"); size(900, 600) },
+            titleBar = {
+                end {
+                    MinimizeButton { Icon(...) }
+                    MaximizeButton { Icon(...) }
+                    CloseButton { Icon(...) }
+                }
+            }
+        ) {
+            AppUI()
+        }
+    }
+}
+```
+
+**Key changes:**
+- `WindowsApp` removed; use standard `Window {}` + `WindowsDecorations`
+- `WindowsAppScope` removed
+- `Minimize()`, `Maximize()`, `Close()` renamed to `MinimizeButton()`, `MaximizeButton()`, `CloseButton()`
+- `content {}` block removed; pass content directly to `WindowsDecorations`
+- New `LocalWindowsAppController` for window control from anywhere
+- `TitleBarScope.actions` available for direct window actions
 
 ---
 
@@ -161,4 +281,4 @@ Provide standard `signing.*` and `ossrh*` properties via `gradle.properties` or 
 
 Apache-2.0 © Vyxs
 
-**TL;DR**: You can freely use, modify, and redistribute this library (even commercially). You must keep the license notice, but there is **no warranty**: the library is provided *"as is"*. Contributors grant a patent license too, so you’re safe to use it in your projects.
+**TL;DR**: You can freely use, modify, and redistribute this library (even commercially). You must keep the license notice, but there is **no warranty**: the library is provided *"as is"*. Contributors grant a patent license too, so you're safe to use it in your projects.
